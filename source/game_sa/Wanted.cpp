@@ -688,8 +688,7 @@ void CWanted::Update() {
             }
         }
     }
-
-    // 4. Definitive Audio Diagnostic:
+// 4. Definitive Audio Diagnostic:
     //    - Press F9 (or END): Logs ONLY the sounds currently physically playing through your speakers!
     //    - Press F10 (or PAGE DOWN): Stops ONE currently playing sound at a time and logs which one it stopped!
     //      The exact press of F10 where the whoosh stops reveals the exact bankSlot & soundID in log.log!
@@ -738,6 +737,7 @@ void CWanted::Update() {
             break; // Stop ONLY ONE sound per F10 press!
         }
     }
+    
 
     // 5. Make NPCs and law enforcement catch fire when walking onto leftover Molotov ground flames
     //    or standing next to a burning vehicle fire!
