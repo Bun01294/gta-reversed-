@@ -642,45 +642,13 @@ void CWanted::Update() {
         }
     }
 
-    // 3. Process vehicles:
-    //    - Keep Rhino tanks explosion-proof against grenades/cars/mines, and ONLY trigger native delayed detonation when hit by a Rocket!
-    //    - Collect wrecked Rhinos so Step #4 kills all lingering engine/turbine/whoosh sounds on them immediately!
-    //    - Free NumLawEnforcerCars on wrecked or distant abandoned police cars (>55m) so doubled police cars spawn reliably!
-    CVehicle* wreckedRhinos[32]{};
-    size_t    numWreckedRhinos = 0;
-
+    // 3. Free NumLawEnforcerCars on wrecked or distant abandoned police cars (>55m) so doubled police cars spawn reliably!
     if (auto* vehPool = GetVehiclePool()) {
         const int32 poolSize = vehPool->GetSize();
         for (int32 i = 0; i < poolSize; ++i) {
             CVehicle* veh = vehPool->GetAt(i);
             if (!veh) {
                 continue;
-            }
-
-            if (veh->m_nModelIndex == MODEL_RHINO) {
-                if (veh->GetStatus() == STATUS_WRECKED || veh->m_fHealth <= 0.0f) {
-                    veh->vehicleFlags.bEngineOn = false;
-                    if (numWreckedRhinos < std::size(wreckedRhinos)) {
-                        wreckedRhinos[numWreckedRhinos++] = veh;
-                    }
-                } else {
-                    veh->physicalFlags.bExplosionProof = true;
-
-                    for (auto& exp : CExplosion::aExplosions) {
-                        if (exp.m_nActiveCounter && (exp.m_nType == EXPLOSION_ROCKET || exp.m_nType == EXPLOSION_WEAK_ROCKET)) {
-                            if (DistanceBetweenPoints(veh->GetPosition(), exp.m_vecPosition) <= 8.5f) {
-                                if (!veh->m_wBombTimer) {
-                                    veh->m_wBombTimer = 50;
-                                    veh->m_pWhoDetonatedMe = (exp.m_pCreator && exp.m_pCreator->GetIsTypePed()) ? exp.m_pCreator->AsPed() : nullptr;
-                                    if (veh->m_pWhoDetonatedMe) {
-                                        CEntity::SafeRegisterRef(veh->m_pWhoDetonatedMe);
-                                    }
-                                }
-                                break;
-                            }
-                        }
-                    }
-                }
             }
 
             if (veh->vehicleFlags.bIsLawEnforcer) {
@@ -695,66 +663,7 @@ void CWanted::Update() {
         }
     }
 
-    // 4. Instant termination of lingering tank/wreck/debris whoosh sounds using verified CAESound::StopSoundAndForget (0x4EF850):
-    //    - Kills any non-explosion sound owned by or attached to a wrecked Rhino tank immediately.
-    //    - Kills any AE_BONNET_FLUBBER_FLUBBER (event 93 / bankSlot 19, soundID 12) immediately.
-    //    - Kills any bankSlot 19, soundID 26 whoosh immediately unless attached to an actively flying rocket in 0xC89128[0..31].
-    //    (Leaves Shotgun bankSlot 5, Explosions bankSlot 4, and Ambience bankSlot 0 untouched!)
-    auto* activeProjectiles = reinterpret_cast<CObject**>(0xC89128);
-
-    for (size_t i = 0; i < std::size(AESoundManager.m_VirtuallyPlayingSoundList); ++i) {
-        CAESound& snd      = AESoundManager.m_VirtuallyPlayingSoundList[i];
-        auto*     sndBytes = reinterpret_cast<uint8*>(&snd);
-        auto      isUsed   = *reinterpret_cast<int16*>(sndBytes + 0x5A);
-        if (!isUsed) {
-            continue;
-        }
-        auto  bankSlot = *reinterpret_cast<int16*>(sndBytes + 0x00);
-        auto  soundId  = *reinterpret_cast<int16*>(sndBytes + 0x02);
-        auto* audioEnt = *reinterpret_cast<void**>(sndBytes + 0x04);
-        auto* physEnt  = *reinterpret_cast<CEntity**>(sndBytes + 0x08);
-        auto  eventId  = *reinterpret_cast<uint32*>(sndBytes + 0x0C);
-
-        bool shouldStop = false;
-
-        // a) Kill any lingering engine/turbine/whoosh sound owned by or attached to a wrecked Rhino tank
-        if (bankSlot != SND_BANK_SLOT_EXPLOSIONS) {
-            for (size_t r = 0; r < numWreckedRhinos; ++r) {
-                CVehicle* rhino = wreckedRhinos[r];
-                if (audioEnt == &rhino->m_vehicleAudio || physEnt == static_cast<CEntity*>(rhino)) {
-                    shouldStop = true;
-                    break;
-                }
-            }
-        }
-
-        // b) Kill AE_BONNET_FLUBBER_FLUBBER unconditionally (backed up by 0x4F7580 ret 8 patch)
-        if (!shouldStop && (eventId == AE_BONNET_FLUBBER_FLUBBER || (bankSlot == SND_BANK_SLOT_VEHICLE_GEN && soundId == 12))) {
-            shouldStop = true;
-        }
-
-        // c) Kill bankSlot 19, soundID 26 immediately unless attached to an actively flying projectile in 0xC89128[0..31]
-        if (!shouldStop && bankSlot == SND_BANK_SLOT_VEHICLE_GEN && soundId == 26) {
-            bool isFlyingProjectile = false;
-            if (physEnt) {
-                for (size_t p = 0; p < 32; ++p) {
-                    if (activeProjectiles[p] && static_cast<CEntity*>(activeProjectiles[p]) == physEnt) {
-                        isFlyingProjectile = true;
-                        break;
-                    }
-                }
-            }
-            if (!isFlyingProjectile) {
-                shouldStop = true;
-            }
-        }
-
-        if (shouldStop) {
-            ((void(__thiscall*)(CAESound*))0x4EF850)(&snd); // CAESound::StopSoundAndForget
-        }
-    }
-
-    // 5. Make NPCs and law enforcement catch fire when walking onto leftover Molotov ground flames
+    // 4. Make NPCs and law enforcement catch fire when walking onto leftover Molotov ground flames
     //    or standing next to a burning vehicle fire (skipped during cutscenes & on scripted mission fires!)
     if (!CCutsceneMgr::IsCutsceneProcessing()) {
         if (auto* pedPool = GetPedPool()) {
