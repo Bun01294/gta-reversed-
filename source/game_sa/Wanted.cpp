@@ -688,53 +688,32 @@ void CWanted::Update() {
             }
         }
     }
-// 4. Definitive Audio Diagnostic:
-    //    - Press F9 (or END): Logs ONLY the sounds currently physically playing through your speakers!
-    //    - Press F10 (or PAGE DOWN): Stops ONE currently playing sound at a time and logs which one it stopped!
-    //      The exact press of F10 where the whoosh stops reveals the exact bankSlot & soundID in log.log!
-    if ((GetAsyncKeyState(VK_F9) & 1) || (GetAsyncKeyState(VK_END) & 1)) {
-        NOTSA_LOG_DEBUG("========== [F9 PHYSICALLY PLAYING SOUNDS] ==========");
-        const auto physList = AESoundManager.GetPhysicallyPlayingSoundList();
-        for (size_t ch = 0; ch < physList.size(); ++ch) {
-            const int16 vIdx = physList[ch];
-            if (vIdx < 0 || vIdx >= MAX_NUM_SOUNDS) {
-                continue;
-            }
-            CAESound& snd      = AESoundManager.m_VirtuallyPlayingSoundList[vIdx];
-            auto*     sndBytes = reinterpret_cast<uint8*>(&snd);
-            auto      bankSlot = *reinterpret_cast<int16*>(sndBytes + 0x00);
-            auto      soundId  = *reinterpret_cast<int16*>(sndBytes + 0x02);
-            auto*     audioEnt = *reinterpret_cast<void**>(sndBytes + 0x04);
-            auto*     physEnt  = *reinterpret_cast<CEntity**>(sndBytes + 0x08);
-            auto      eventId  = *reinterpret_cast<uint32*>(sndBytes + 0x0C);
-            NOTSA_LOG_DEBUG("Channel[{}] -> Virtual[{}]: bankSlot={}, soundID={}, event={}, audioEnt={}, physEnt={}",
-                ch, (int)vIdx, (int)bankSlot, (int)soundId, eventId, audioEnt, (void*)physEnt);
+// 4. Root-cause fix for Rockstar's AE_BONNET_FLUBBER_FLUBBER (event 93, bankSlot 19, soundID 12)
+    //    and orphaned flying-object whoosh (bankSlot 19, soundID 26) bug in CAEVehicleAudioEntity (0x4FB6C0):
+    //    Rockstar never stops the looping hood-fly whoosh after the flying component lands or the vehicle despawns!
+    for (size_t i = 0; i < std::size(AESoundManager.m_VirtuallyPlayingSoundList); ++i) {
+        CAESound& snd      = AESoundManager.m_VirtuallyPlayingSoundList[i];
+        auto*     sndBytes = reinterpret_cast<uint8*>(&snd);
+        auto      isUsed   = *reinterpret_cast<int16*>(sndBytes + 0x5A);
+        if (!isUsed) {
+            continue;
         }
-        NOTSA_LOG_DEBUG("========== [F9 END] ==========");
-    }
+        auto  bankSlot = *reinterpret_cast<int16*>(sndBytes + 0x00);
+        auto  soundId  = *reinterpret_cast<int16*>(sndBytes + 0x02);
+        auto* physEnt  = *reinterpret_cast<CEntity**>(sndBytes + 0x08);
+        auto  eventId  = *reinterpret_cast<uint32*>(sndBytes + 0x0C);
 
-    if ((GetAsyncKeyState(VK_F10) & 1) || (GetAsyncKeyState(VK_NEXT) & 1)) {
-        const auto physList = AESoundManager.GetPhysicallyPlayingSoundList();
-        for (size_t ch = 0; ch < physList.size(); ++ch) {
-            const int16 vIdx = physList[ch];
-            if (vIdx < 0 || vIdx >= MAX_NUM_SOUNDS) {
-                continue;
+        // Fix 1: AE_BONNET_FLUBBER_FLUBBER (93) - stop once the flying hood slows down / lands or is deleted
+        if (eventId == AE_BONNET_FLUBBER_FLUBBER || (bankSlot == 19 && soundId == 12)) {
+            if (!physEnt || !physEnt->GetIsTypePhysical() || physEnt->AsPhysical()->m_vecMoveSpeed.SquaredMagnitude() < 0.02f) {
+                ((void(__thiscall*)(CAESound*))0x4EF850)(&snd); // CAESound::StopSoundAndForget
             }
-            CAESound& snd      = AESoundManager.m_VirtuallyPlayingSoundList[vIdx];
-            auto*     sndBytes = reinterpret_cast<uint8*>(&snd);
-            auto      bankSlot = *reinterpret_cast<int16*>(sndBytes + 0x00);
-            auto      soundId  = *reinterpret_cast<int16*>(sndBytes + 0x02);
-            auto*     audioEnt = *reinterpret_cast<void**>(sndBytes + 0x04);
-            auto*     physEnt  = *reinterpret_cast<CEntity**>(sndBytes + 0x08);
-            auto      eventId  = *reinterpret_cast<uint32*>(sndBytes + 0x0C);
-            // Skip ambient bankSlot 0 if possible so we hit the whoosh sound faster
-            if (bankSlot == 0) {
-                continue;
+        }
+        // Fix 2: bankSlot 19 soundID 26 stuck on a stopped/landed flying object (like 0x303ce170) or wrecked vehicle
+        else if (bankSlot == 19 && soundId == 26) {
+            if (!physEnt || (physEnt->GetIsTypePhysical() && physEnt->AsPhysical()->m_vecMoveSpeed.SquaredMagnitude() < 0.02f)) {
+                ((void(__thiscall*)(CAESound*))0x4EF850)(&snd); // CAESound::StopSoundAndForget
             }
-            NOTSA_LOG_DEBUG("[F10 STOPPED] Channel[{}] -> Virtual[{}]: bankSlot={}, soundID={}, event={}, audioEnt={}, physEnt={}",
-                ch, (int)vIdx, (int)bankSlot, (int)soundId, eventId, audioEnt, (void*)physEnt);
-            ((void(__thiscall*)(CAESound*))0x4EF850)(&snd); // CAESound::StopSoundAndForget
-            break; // Stop ONLY ONE sound per F10 press!
         }
     }
     
