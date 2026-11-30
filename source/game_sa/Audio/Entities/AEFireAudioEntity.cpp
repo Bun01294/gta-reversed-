@@ -110,54 +110,33 @@ void CAEFireAudioEntity::PlayWaterSounds(eAudioEvents audioId, CVector& posn) {
 
 // 0x4DCF60
 void CAEFireAudioEntity::UpdateParameters(CAESound* sound, int16 curPlayPos) {
-    if (curPlayPos == -1) {
-        if (sound == m_SoundLeft) {
-            m_SoundLeft = nullptr;
-        } else if (sound == m_SoundRight) {
-            m_SoundRight = nullptr;
+    if (sound && curPlayPos == 0
+        && (sound->m_Event == AE_FRONTEND_SELECT || sound->m_Event == AE_FRONTEND_BACK)
+    ) {
+        if (!m_FxSystem) {
+            ((void(__thiscall*)(CAESound*))0x4EF850)(sound); // native StopSoundAndForget
+            return;
+        }
+        if (sound->m_Event == AE_FRONTEND_SELECT) {
+            if (sound->m_Volume >= sound->m_ClientVariable) {
+                sound->m_Event = AE_FRONTEND_BACK;
+            } else {
+                sound->m_Volume = std::min(sound->m_Volume + 2.0f, sound->m_ClientVariable);
+            }
+        } else {
+            if (sound->m_Volume <= -30.0f) {
+                ((void(__thiscall*)(CAESound*))0x4EF850)(sound); // native StopSoundAndForget
+            } else {
+                sound->m_Volume -= 0.75f;
+            }
         }
         return;
     }
 
-    if (m_FxSystem) {
-        RwMatrix matrix;
-        m_FxSystem->GetCompositeMatrix(&matrix);
-        sound->SetPosition(matrix.pos);
-    }
-
-    const bool fxStopped = !m_FxSystem || m_FxSystem->GetPlayStatus() == eFxSystemPlayStatus::FX_STOPPED;
-
-    switch (sound->m_Event) {
-    case AE_FRONTEND_SELECT:
-        if (fxStopped) {
-            sound->StopSoundAndForget();
-        } else if (sound->m_Volume >= sound->m_ClientVariable) {
-            sound->m_Event = AE_FRONTEND_BACK;
-        } else {
-            sound->m_Volume = std::min(sound->m_Volume + 2.0f, sound->m_ClientVariable);
-        }
-        break;
-    case AE_FRONTEND_BACK:
-        if (fxStopped || sound->m_Volume <= -30.0f) {
-            sound->StopSoundAndForget();
-        } else {
-            sound->m_Volume -= 0.75f;
-        }
-        break;
-    case AE_FRONTEND_ERROR:
-        if (curPlayPos > 0 && fxStopped) {
-            sound->m_Volume = VOLUME_SILENCE;
-        }
-        break;
-    case AE_FRONTEND_HIGHLIGHT:
-        if (curPlayPos > 0 && fxStopped) {
-            if (sound->m_Volume > VOLUME_SILENCE) {
-                sound->m_Volume -= 1.0f;
-            }
-        }
-        break;
-    }
+    // Forward to 100% native CAEFireAudioEntity::UpdateParameters (0x4DCF60 is untouched)
+    ((void(__thiscall*)(CAEFireAudioEntity*, CAESound*, int16))0x4DCF60)(this, sound, curPlayPos);
 }
+
 
 void CAEFireAudioEntity::InjectHooks() {
     RH_ScopedVirtualClass(CAEFireAudioEntity, 0x85AA94, 1);
