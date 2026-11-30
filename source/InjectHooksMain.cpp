@@ -24,6 +24,28 @@ static void PatchCallSites(uintptr_t startAddr, uintptr_t endAddr, uintptr_t tar
     }
 }
 
+static void PatchVmtSlot(uintptr_t vmtAddr, uintptr_t expectedOrig, uintptr_t replacementFunc) {
+    auto* slot = reinterpret_cast<uintptr_t*>(vmtAddr);
+    if (*slot != expectedOrig) {
+        NOTSA_LOG_WARN("Skipped VMT 0x{:08X}: expected 0x{:08X}, found 0x{:08X}", vmtAddr, expectedOrig, *slot);
+        return;
+    }
+    DWORD oldProtect = 0;
+    if (VirtualProtect(slot, sizeof(uintptr_t), PAGE_EXECUTE_READWRITE, &oldProtect)) {
+        *slot = replacementFunc;
+        VirtualProtect(slot, sizeof(uintptr_t), oldProtect, &oldProtect);
+        NOTSA_LOG_INFO("Patched VMT 0x{:08X} (0x{:08X} -> 0x{:08X})", vmtAddr, expectedOrig, replacementFunc);
+    }
+}
+
+static void __fastcall VehicleAudio_UpdateParameters_Thunk(CAEVehicleAudioEntity* self, void*, CAESound* sound, int16 curPlayPos) {
+    self->CAEVehicleAudioEntity::UpdateParameters(sound, curPlayPos);
+}
+
+static void __fastcall FireAudio_UpdateParameters_Thunk(CAEFireAudioEntity* self, void*, CAESound* sound, int16 curPlayPos) {
+    self->CAEFireAudioEntity::UpdateParameters(sound, curPlayPos);
+}
+
 void InjectHooksMain() {
     const auto now = std::chrono::high_resolution_clock::now();
 
@@ -45,21 +67,16 @@ void InjectHooksMain() {
         RH_ScopedInstall(Update, 0x562C90);
     }
 
-    // 3. Audio: Fix lingering flying-part whoosh (AE_BONNET_FLUBBER_FLUBBER) & UB on vehicle despawn
+    // 3. Audio: Fix lingering flying-part whoosh (AE_BONNET_FLUBBER_FLUBBER) & UB on vehicle despawn (100% native forwarding)
     {
         RH_ScopedVirtualClass(CAEVehicleAudioEntity, 0x862CEC, 1);
         RH_ScopedCategory("Audio/Entities");
         RH_ScopedInstall(Destructor, 0x6D0A10);
-        RH_ScopedVMTInstall(UpdateParameters, 0x4FB6C0);
-        RH_ScopedOverloadedInstall(AddAudioEvent, "1", 0x4F7580, void(CAEVehicleAudioEntity::*)(eAudioEvents, CPhysical*));
     }
+    PatchVmtSlot(0x862CEC, 0x4FB6C0, reinterpret_cast<uintptr_t>(&VehicleAudio_UpdateParameters_Thunk));
 
-    // 4. Audio: Fix virtualized fire-ignition whoosh (bankSlot=19, soundID=26, event=1/2) getting stuck
-    {
-        RH_ScopedVirtualClass(CAEFireAudioEntity, 0x85AA94, 1);
-        RH_ScopedCategory("Audio/Entities");
-        RH_ScopedVMTInstall(UpdateParameters, 0x4DCF60);
-    }
+    // 4. Audio: Fix virtualized fire-ignition whoosh (bankSlot=19, soundID=26, event=1/2) getting stuck (100% native forwarding)
+    PatchVmtSlot(0x85AA94, 0x4DCF60, reinterpret_cast<uintptr_t>(&FireAudio_UpdateParameters_Thunk));
 
     // 5. Projectiles: Wrap CProjectileInfo::Update (0x738B20) at its call site so 0x738B20 stays 100% native (PtrList-safe!)
     const auto projUpdateAddr = reinterpret_cast<uintptr_t>(&CProjectileInfo::Update);
