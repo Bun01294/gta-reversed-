@@ -110,13 +110,11 @@ void CAEFireAudioEntity::PlayWaterSounds(eAudioEvents audioId, CVector& posn) {
 
 // 0x4DCF60
 void CAEFireAudioEntity::UpdateParameters(CAESound* sound, int16 curPlayPos) {
-    if (curPlayPos <= 0) {
-        if (curPlayPos == -1) {
-            if (sound == m_SoundLeft) {
-                m_SoundLeft = nullptr;
-            } else if (sound == m_SoundRight) {
-                m_SoundRight = nullptr;
-            }
+    if (curPlayPos == -1) {
+        if (sound == m_SoundLeft) {
+            m_SoundLeft = nullptr;
+        } else if (sound == m_SoundRight) {
+            m_SoundRight = nullptr;
         }
         return;
     }
@@ -127,27 +125,32 @@ void CAEFireAudioEntity::UpdateParameters(CAESound* sound, int16 curPlayPos) {
         sound->SetPosition(matrix.pos);
     }
 
+    const bool fxStopped = !m_FxSystem || m_FxSystem->GetPlayStatus() == eFxSystemPlayStatus::FX_STOPPED;
+
     switch (sound->m_Event) {
     case AE_FRONTEND_SELECT:
-        if (sound->m_Volume >= sound->m_ClientVariable) {
+        if (fxStopped) {
+            sound->StopSoundAndForget();
+        } else if (sound->m_Volume >= sound->m_ClientVariable) {
             sound->m_Event = AE_FRONTEND_BACK;
         } else {
             sound->m_Volume = std::min(sound->m_Volume + 2.0f, sound->m_ClientVariable);
         }
         break;
     case AE_FRONTEND_BACK:
-        if (sound->m_Volume <= -30.0f)
+        if (fxStopped || sound->m_Volume <= -30.0f) {
             sound->StopSoundAndForget();
-        else
+        } else {
             sound->m_Volume -= 0.75f;
+        }
         break;
     case AE_FRONTEND_ERROR:
-        if (m_FxSystem && m_FxSystem->GetPlayStatus() == eFxSystemPlayStatus::FX_STOPPED) {
+        if (curPlayPos > 0 && fxStopped) {
             sound->m_Volume = VOLUME_SILENCE;
         }
         break;
     case AE_FRONTEND_HIGHLIGHT:
-        if (m_FxSystem && m_FxSystem->GetPlayStatus() == eFxSystemPlayStatus::FX_STOPPED) {
+        if (curPlayPos > 0 && fxStopped) {
             if (sound->m_Volume > VOLUME_SILENCE) {
                 sound->m_Volume -= 1.0f;
             }
