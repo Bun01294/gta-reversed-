@@ -396,6 +396,7 @@ void CExplosion::AddExplosion(CEntity* victim, CEntity* creator, eExplosionType 
 
     if (exp->m_fVisibleDistance != 0.0f && !exp->m_nParticlesExpireTime) {
         CWorld::TriggerExplosion(pos, exp->m_fRadius, exp->m_fVisibleDistance, victim, creator, DoesNeedToVehProcessBombTimer(type), exp->m_fDamagePercentage);
+    }
 
        
 
