@@ -4,6 +4,8 @@
 
 #include "Population.h"
 #include "Wanted.h"
+#include "AEVehicleAudioEntity.h"
+#include "AEFireAudioEntity.h"
 
 void InjectHooksMain() {
     const auto now = std::chrono::high_resolution_clock::now();
@@ -30,3 +32,18 @@ void InjectHooksMain() {
 
     CommandLine::PostHooksInjected();
 }
+// 3. Audio: Fix lingering flying-part whoosh (AE_BONNET_FLUBBER_FLUBBER) & UB on vehicle despawn
+    {
+        RH_ScopedVirtualClass(CAEVehicleAudioEntity, 0x862CEC, 1);
+        RH_ScopedCategory("Audio/Entities");
+        RH_ScopedInstall(Destructor, 0x6D0A10);
+        RH_ScopedVMTInstall(UpdateParameters, 0x4FB6C0);
+        RH_ScopedOverloadedInstall(AddAudioEvent, "1", 0x4F7580, void(CAEVehicleAudioEntity::*)(eAudioEvents, CPhysical*));
+    }
+
+    // 4. Audio: Fix virtualized fire-ignition whoosh (bankSlot=19, soundID=26, event=1/2) getting stuck
+    {
+        RH_ScopedVirtualClass(CAEFireAudioEntity, 0x85AA94, 1);
+        RH_ScopedCategory("Audio/Entities");
+        RH_ScopedVMTInstall(UpdateParameters, 0x4DCF60);
+    }
