@@ -7,7 +7,7 @@
 #include "World.h"
 #include "Pools/Pools.h"
 #include "Collision/Box.h"
-
+#include "Explosion.h"
 void CProjectileInfo::InjectHooks() {
     RH_ScopedClass(CProjectileInfo);
     RH_ScopedCategoryGlobal();
@@ -64,7 +64,91 @@ void CProjectileInfo::RemoveProjectile(CProjectileInfo* info, CProjectile* objec
 
 // 0x738B20
 void CProjectileInfo::Update() {
-    return plugin::Call<0x738B20>();
+    struct RocketSnapshot {
+        bool        wasRocket  = false;
+        eWeaponType weaponType = WEAPON_UNIDENTIFIED;
+        CVector     prevPos{};
+    };
+    std::array<RocketSnapshot, MAX_PROJECTILE_INFOS> rockets{};
+    bool anyRocketActive = false;
+
+    for (size_t i = 0; i < MAX_PROJECTILE_INFOS; ++i) {
+        const auto& info = gaProjectileInfo[i];
+        if (info.m_bActive && (info.m_nWeaponType == WEAPON_ROCKET || info.m_nWeaponType == WEAPON_ROCKET_HS)) {
+            rockets[i].wasRocket  = true;
+            rockets[i].weaponType = static_cast<eWeaponType>(info.m_nWeaponType);
+            rockets[i].prevPos    = ms_apProjectile[i] ? ms_apProjectile[i]->GetPosition() : info.m_vecLastPosn;
+            anyRocketActive       = true;
+        }
+    }
+
+    std::array<uint8, 16> prevExpActive{};
+    if (anyRocketActive) {
+        for (size_t e = 0; e < CExplosion::aExplosions.size(); ++e) {
+            prevExpActive[e] = CExplosion::aExplosions[e].m_nActiveCounter;
+        }
+    }
+
+    // Call gta_sa.exe's 100% native CProjectileInfo::Update (0x738B20 is NOT overwritten)
+    plugin::Call<0x738B20>();
+
+    if (!anyRocketActive) {
+        return;
+    }
+
+    // Only react to fresh EXPLOSION_ROCKET blasts created by a WEAPON_ROCKET / WEAPON_ROCKET_HS that just detonated
+    for (size_t e = 0; e < CExplosion::aExplosions.size(); ++e) {
+        const auto& exp = CExplosion::aExplosions[e];
+        if (prevExpActive[e] != 0 || exp.m_nActiveCounter != 1 || exp.m_nType != eExplosionType::EXPLOSION_ROCKET) {
+            continue;
+        }
+
+        eWeaponType matchedWeapon = WEAPON_UNIDENTIFIED;
+        float bestDistSq = FLT_MAX;
+        for (size_t i = 0; i < MAX_PROJECTILE_INFOS; ++i) {
+            if (rockets[i].wasRocket && !gaProjectileInfo[i].m_bActive) {
+                const float distSq = DistanceBetweenPointsSquared(rockets[i].prevPos, exp.m_vecPosition);
+                if (distSq < bestDistSq) {
+                    bestDistSq    = distSq;
+                    matchedWeapon = rockets[i].weaponType;
+                }
+            }
+        }
+
+        if (matchedWeapon == WEAPON_UNIDENTIFIED) {
+            continue;
+        }
+
+        // 550.0f = 2 rockets to destroy a 1000 HP Rhino (1st smokes it, 2nd blows it up).
+        // Change to 1050.0f if you prefer a 1-rocket kill.
+        constexpr float RHINO_ROCKET_DAMAGE = 550.0f;
+        constexpr float RHINO_BLAST_RADIUS  = 3.5f;
+
+        if (auto* vehPool = GetVehiclePool()) {
+            const int32 poolSize = vehPool->GetSize();
+            for (int32 v = 0; v < poolSize; ++v) {
+                CVehicle* veh = vehPool->GetAt(v);
+                if (!veh || veh->m_nModelIndex != MODEL_RHINO || veh->GetStatus() == STATUS_WRECKED || veh->m_fHealth <= 0.0f) {
+                    continue;
+                }
+
+                if (veh == exp.m_pVictim
+                    || plugin::CallMethodAndReturn<bool, 0x6D84D0, CVehicle*, CVector, float>(veh, exp.m_vecPosition, RHINO_BLAST_RADIUS)
+                ) {
+                    const bool prevExplosionProof = veh->physicalFlags.bExplosionProof;
+                    veh->physicalFlags.bExplosionProof = false;
+                    plugin::CallMethod<0x6D7C90, CVehicle*, CEntity*, eWeaponType, float, CVector>(
+                        veh,
+                        exp.m_pCreator,
+                        matchedWeapon,
+                        RHINO_ROCKET_DAMAGE,
+                        exp.m_vecPosition
+                    );
+                    veh->physicalFlags.bExplosionProof = prevExplosionProof;
+                }
+            }
+        }
+    }
 }
 
 // 0x739860
