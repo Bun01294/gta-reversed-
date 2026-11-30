@@ -62,10 +62,8 @@ CAEVehicleAudioEntity::CAEVehicleAudioEntity() :
 // 0x6D0A10
 CAEVehicleAudioEntity::~CAEVehicleAudioEntity() {
     if (m_IsInitialized) {
-        Terminate();
+        ((void(__thiscall*)(CAEVehicleAudioEntity*))0x4FB8C0)(this);
     }
-    // Always cancel sounds owned by this entity (e.g. AE_BONNET_FLUBBER_FLUBBER tied to a detached part)
-    // so they cannot outlive the vehicle or keep calling UpdateParameters on freed memory.
     AESoundManager.CancelSoundsOwnedByAudioEntity(this, true);
 }
 
