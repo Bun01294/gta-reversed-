@@ -5,7 +5,7 @@
 #include "FireManager.h"
 #include "InterestingEvents.h"
 #include "Shadows.h"
-
+#include "ProjectileInfo.h"
 void CExplosion::InjectHooks() {
     RH_ScopedClass(CExplosion);
     RH_ScopedCategoryGlobal();
@@ -397,6 +397,49 @@ void CExplosion::AddExplosion(CEntity* victim, CEntity* creator, eExplosionType 
 
     if (exp->m_fVisibleDistance != 0.0f && !exp->m_nParticlesExpireTime) {
         CWorld::TriggerExplosion(pos, exp->m_fRadius, exp->m_fVisibleDistance, victim, creator, DoesNeedToVehProcessBombTimer(type), exp->m_fDamagePercentage);
+
+        // Anti-tank rocket vulnerability: keep MODEL_RHINO explosion-proof against grenades, molotovs,
+        // satchels, car explosions, and tank shells, while making it vulnerable to RPG & Homing Launcher rockets.
+        const bool isAircraftSecondaryBlast = victim && victim->GetIsTypeVehicle()
+            && (victim->AsVehicle()->IsSubPlane() || victim->AsVehicle()->IsSubHeli());
+
+        if (type == eExplosionType::EXPLOSION_ROCKET && !isAircraftSecondaryBlast) {
+            eWeaponType rocketWeapon = WEAPON_ROCKET;
+            for (const auto& projInfo : gaProjectileInfo) {
+                if (projInfo.m_bActive && (projInfo.m_nWeaponType == WEAPON_ROCKET || projInfo.m_nWeaponType == WEAPON_ROCKET_HS)) {
+                    rocketWeapon = static_cast<eWeaponType>(projInfo.m_nWeaponType);
+                    break;
+                }
+            }
+
+            // 550.0f = 2 rockets to destroy a 1000 HP Rhino (1st hit smokes it, 2nd blows it up).
+            // Change to 1050.0f if you prefer a 1-rocket kill.
+            constexpr float RHINO_ROCKET_DAMAGE = 550.0f;
+            constexpr float RHINO_BLAST_RADIUS  = 3.5f;
+
+            if (auto* vehPool = GetVehiclePool()) {
+                const int32 poolSize = vehPool->GetSize();
+                for (int32 i = 0; i < poolSize; ++i) {
+                    CVehicle* veh = vehPool->GetAt(i);
+                    if (!veh || veh->m_nModelIndex != MODEL_RHINO || veh->GetStatus() == STATUS_WRECKED || veh->m_fHealth <= 0.0f) {
+                        continue;
+                    }
+
+                    if (veh == victim || plugin::CallMethodAndReturn<bool, 0x6D84D0, CVehicle*, CVector, float>(veh, pos, RHINO_BLAST_RADIUS)) {
+                        const bool prevExplosionProof = veh->physicalFlags.bExplosionProof;
+                        veh->physicalFlags.bExplosionProof = false;
+                        plugin::CallMethod<0x6D7C90, CVehicle*, CEntity*, eWeaponType, float, CVector>(
+                            veh,
+                            exp->m_pCreator,
+                            rocketWeapon,
+                            RHINO_ROCKET_DAMAGE,
+                            pos
+                        );
+                        veh->physicalFlags.bExplosionProof = prevExplosionProof;
+                    }
+                }
+            }
+        }
     }
 
     if (type == eExplosionType::EXPLOSION_MOLOTOV) {
