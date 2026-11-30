@@ -6,7 +6,23 @@
 #include "Wanted.h"
 #include "AEVehicleAudioEntity.h"
 #include "AEFireAudioEntity.h"
-#include "Explosion.h"
+#include "ProjectileInfo.h"
+
+static void PatchCallSites(uintptr_t startAddr, uintptr_t endAddr, uintptr_t targetFunc, uintptr_t replacementFunc) {
+    for (uintptr_t addr = startAddr; addr + 5 <= endAddr; ++addr) {
+        if (*reinterpret_cast<const uint8*>(addr) == 0xE8) {
+            const int32 rel = *reinterpret_cast<const int32*>(addr + 1);
+            if (addr + 5 + static_cast<uintptr_t>(rel) == targetFunc) {
+                DWORD oldProtect = 0;
+                if (VirtualProtect(reinterpret_cast<void*>(addr + 1), 4, PAGE_EXECUTE_READWRITE, &oldProtect)) {
+                    *reinterpret_cast<int32*>(addr + 1) = static_cast<int32>(replacementFunc - (addr + 5));
+                    VirtualProtect(reinterpret_cast<void*>(addr + 1), 4, oldProtect, &oldProtect);
+                    NOTSA_LOG_INFO("Patched CALL 0x{:08X} at 0x{:08X}", targetFunc, addr);
+                }
+            }
+        }
+    }
+}
 
 void InjectHooksMain() {
     const auto now = std::chrono::high_resolution_clock::now();
@@ -45,12 +61,10 @@ void InjectHooksMain() {
         RH_ScopedVMTInstall(UpdateParameters, 0x4DCF60);
     }
 
-    // 5. Explosion: Anti-tank RPG / Homing Launcher vulnerability for MODEL_RHINO
-    {
-        RH_ScopedClass(CExplosion);
-        RH_ScopedCategoryGlobal();
-        RH_ScopedInstall(AddExplosion, 0x736A50);
-    }
+    // 5. Projectiles: Wrap CProjectileInfo::Update (0x738B20) at its call site so 0x738B20 stays 100% native (PtrList-safe!)
+    const auto projUpdateAddr = reinterpret_cast<uintptr_t>(&CProjectileInfo::Update);
+    PatchCallSites(0x53B000, 0x53D000, 0x738B20, projUpdateAddr);
+    PatchCallSites(0x735000, 0x745000, 0x738B20, projUpdateAddr);
 
     NOTSA_LOG_INFO("InjectedHooksMain(): Finished in {} ms", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - now).count());
 
