@@ -64,12 +64,9 @@ CAEVehicleAudioEntity::~CAEVehicleAudioEntity() {
     if (m_IsInitialized) {
         Terminate();
     }
-    // Some sounds use this entity as their audio entity, but their lifespan is tied to another entity, and `Terminate` doesn't stop them.
-    // E.g.: `AE_BONNET_FLUBBER_FLUBBER` is tied to the flying component (bonnet), so if the component outlives
-    // the vehicle, the sound keeps calling `UpdateParameters` on this (by then deleted) audio entity.
-    if (notsa::bugfixes::GenericUB) {
-        AESoundManager.CancelSoundsOwnedByAudioEntity(this, true);
-    }
+    // Always cancel sounds owned by this entity (e.g. AE_BONNET_FLUBBER_FLUBBER tied to a detached part)
+    // so they cannot outlive the vehicle or keep calling UpdateParameters on freed memory.
+    AESoundManager.CancelSoundsOwnedByAudioEntity(this, true);
 }
 
 // 0x4F7670
@@ -477,9 +474,27 @@ void CAEVehicleAudioEntity::UpdateParameters(CAESound* sound, int16 curPlayPos) 
     }
 
     if (sound->m_Event == AE_BONNET_FLUBBER_FLUBBER) {
-        if (sound->m_PhysicalEntity) {
-            sound->m_Volume = GetDefaultVolume(AE_BONNET_FLUBBER_FLUBBER) + GetFlyingMetalVolume(sound->m_PhysicalEntity->AsPhysical());
+        if (curPlayPos == -1) {
+            return;
         }
+        if (!sound->m_PhysicalEntity) {
+            sound->StopSoundAndForget();
+            return;
+        }
+
+        auto* const phys = sound->m_PhysicalEntity->AsPhysical();
+        const float nowTenths = static_cast<float>(CTimer::GetTimeInMS() / 100u);
+        const float elapsedTenths = (sound->m_ClientVariable > 0.0f) ? (nowTenths - sound->m_ClientVariable) : 0.0f;
+        const bool nearlyStopped = phys->m_vecTurnSpeed.SquaredMagnitude() < 0.005f
+                                && phys->m_vecMoveSpeed.SquaredMagnitude() < 0.0025f;
+
+        if (elapsedTenths > 40.0f || (elapsedTenths > 5.0f && nearlyStopped)) {
+            sound->StopSoundAndForget();
+            return;
+        }
+
+        sound->SetPosition(phys->GetPosition());
+        sound->m_Volume = GetDefaultVolume(AE_BONNET_FLUBBER_FLUBBER) + GetFlyingMetalVolume(phys);
         return;
     }
 
@@ -971,7 +986,8 @@ void CAEVehicleAudioEntity::AddAudioEvent(eAudioEvents event, CPhysical* physica
         .RollOffFactor      = 0.85f,
         .Flags              = SOUND_LIFESPAN_TIED_TO_PHYSICAL_ENTITY | SOUND_REQUEST_UPDATES,
         .RegisterWithEntity = physical,
-        .EventID            = AE_BONNET_FLUBBER_FLUBBER
+        .EventID            = AE_BONNET_FLUBBER_FLUBBER,
+        .ClientVariable     = static_cast<float>(CTimer::GetTimeInMS() / 100u)
     });
 }
 
