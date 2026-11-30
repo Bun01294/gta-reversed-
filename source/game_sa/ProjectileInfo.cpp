@@ -119,9 +119,9 @@ void CProjectileInfo::Update() {
             continue;
         }
 
-        // 550.0f = 2 rockets to destroy a 1000 HP Rhino (1st smokes it, 2nd blows it up).
-        // Change to 1050.0f if you prefer a 1-rocket kill.
-        constexpr float RHINO_ROCKET_DAMAGE = 550.0f;
+
+        // Use 2100.0 to one shot perferably in 100% completion
+        constexpr float RHINO_ROCKET_DAMAGE = 2100.0f;
         constexpr float RHINO_BLAST_RADIUS  = 3.5f;
 
         if (auto* vehPool = GetVehiclePool()) {
