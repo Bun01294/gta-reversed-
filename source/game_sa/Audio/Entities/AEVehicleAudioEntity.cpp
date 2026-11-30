@@ -501,45 +501,7 @@ void CAEVehicleAudioEntity::UpdateParameters(CAESound* sound, int16 curPlayPos) 
     ((void(__thiscall*)(CAEVehicleAudioEntity*, CAESound*, int16))0x4FB6C0)(this, sound, curPlayPos);
 }
 
-    if (sound->m_Event == AE_BOAT_HIT_WAVE) {
-        if (curPlayPos == -1) {
-            return;
-        }
-
-        sound->SetPosition(m_Entity->GetPosition());
-        if (CWeather::UnderWaterness >= 0.5F) {
-            sound->StopSound();
-        }
-    }
-
-    if (curPlayPos == -1) {
-        if (sound == m_SurfaceSound) {
-            m_SurfaceSound = nullptr;
-        } else if (sound == m_RoadNoiseSound) {
-            m_RoadNoiseSound = nullptr;
-        } else if (sound == m_FlatTireSound) {
-            m_FlatTireSound = nullptr;
-        } else if (sound == m_ReverseGearSound) {
-            m_ReverseGearSound = nullptr;
-        } else if (sound == m_HornSound) {
-            m_HornSound = nullptr;
-        } else if (sound == m_SirenSound) {
-            m_SirenSound = nullptr;
-        } else if (sound == m_FastSirenSound) {
-            m_FastSirenSound = nullptr;
-        } else if (const auto it = rng::find(m_EngineSounds, sound, &tEngineSound::Sound); it != m_EngineSounds.end()) {
-            it->Sound = nullptr;
-        }
-    } else if (m_AuSettings.IsAircraftEngineSound() && GetEngineSound(AE_SOUND_AIRCRAFT_NEAR) == sound) { // 0x4FB7F1
-        sound->SetPosition(GetAircraftNearPosition());
-    } else {
-        sound->SetPosition(m_Entity->GetPosition());
-    }
-
-    if (m_AuSettings.IsCarEngineSound() && sound == m_EngineSounds[AE_SOUND_PLAYER_AC].Sound) {
-        m_ACPlayPositionLastFrame = std::exchange(m_ACPlayPositionThisFrame, curPlayPos);
-    }
-}
+   
 
 // 0x4F6420
 void CAEVehicleAudioEntity::AddAudioEvent(eAudioEvents event, float p1) {
