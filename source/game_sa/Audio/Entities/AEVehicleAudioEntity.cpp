@@ -62,9 +62,9 @@ CAEVehicleAudioEntity::CAEVehicleAudioEntity() :
 // 0x6D0A10
 CAEVehicleAudioEntity::~CAEVehicleAudioEntity() {
     if (m_IsInitialized) {
-        ((void(__thiscall*)(CAEVehicleAudioEntity*))0x4FB8C0)(this);
+        ((void(__thiscall*)(CAEVehicleAudioEntity*))0x4FB8C0)(this); // native Terminate
     }
-    AESoundManager.CancelSoundsOwnedByAudioEntity(this, true);
+    ((void(__thiscall*)(CAESoundManager*, CAEAudioEntity*, bool))0x4EFCD0)(&AESoundManager, this, true); // native CancelSoundsOwnedByAudioEntity
 }
 
 // 0x4F7670
@@ -476,25 +476,30 @@ void CAEVehicleAudioEntity::UpdateParameters(CAESound* sound, int16 curPlayPos) 
             return;
         }
         if (!sound->m_PhysicalEntity) {
-            sound->StopSoundAndForget();
+            ((void(__thiscall*)(CAESound*))0x4EF850)(sound); // native StopSoundAndForget
             return;
         }
 
         auto* const phys = sound->m_PhysicalEntity->AsPhysical();
         const float nowTenths = static_cast<float>(CTimer::GetTimeInMS() / 100u);
-        const float elapsedTenths = (sound->m_ClientVariable > 0.0f) ? (nowTenths - sound->m_ClientVariable) : 0.0f;
-        const bool nearlyStopped = phys->m_vecTurnSpeed.SquaredMagnitude() < 0.005f
-                                && phys->m_vecMoveSpeed.SquaredMagnitude() < 0.0025f;
+        if (sound->m_ClientVariable < 0.0f) {
+            sound->m_ClientVariable = nowTenths; // stamp start time on first tick (no 0x4F7580 hook needed!)
+        }
+        const float elapsedTenths = nowTenths - sound->m_ClientVariable;
+        const bool nearlyStopped  = phys->m_vecTurnSpeed.SquaredMagnitude() < 0.005f
+                                 && phys->m_vecMoveSpeed.SquaredMagnitude() < 0.0025f;
 
         if (elapsedTenths > 40.0f || (elapsedTenths > 5.0f && nearlyStopped)) {
-            sound->StopSoundAndForget();
+            ((void(__thiscall*)(CAESound*))0x4EF850)(sound); // native StopSoundAndForget
             return;
         }
 
-        sound->SetPosition(phys->GetPosition());
-        sound->m_Volume = GetDefaultVolume(AE_BONNET_FLUBBER_FLUBBER) + GetFlyingMetalVolume(phys);
-        return;
+        ((void(__thiscall*)(CAESound*, CVector))0x4EF880)(sound, phys->GetPosition()); // native SetPosition
     }
+
+    // Forward to 100% native CAEVehicleAudioEntity::UpdateParameters (0x4FB6C0 is untouched)
+    ((void(__thiscall*)(CAEVehicleAudioEntity*, CAESound*, int16))0x4FB6C0)(this, sound, curPlayPos);
+}
 
     if (sound->m_Event == AE_BOAT_HIT_WAVE) {
         if (curPlayPos == -1) {
