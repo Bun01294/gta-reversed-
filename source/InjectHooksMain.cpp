@@ -6,6 +6,7 @@
 #include "Wanted.h"
 #include "AEVehicleAudioEntity.h"
 #include "AEFireAudioEntity.h"
+#include "Explosion.h"
 
 void InjectHooksMain() {
     const auto now = std::chrono::high_resolution_clock::now();
@@ -28,11 +29,7 @@ void InjectHooksMain() {
         RH_ScopedInstall(Update, 0x562C90);
     }
 
-    NOTSA_LOG_INFO("InjectedHooksMain(): Finished in {} ms", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - now).count());
-
-    CommandLine::PostHooksInjected();
-}
-// 3. Audio: Fix lingering flying-part whoosh (AE_BONNET_FLUBBER_FLUBBER) & UB on vehicle despawn
+    // 3. Audio: Fix lingering flying-part whoosh (AE_BONNET_FLUBBER_FLUBBER) & UB on vehicle despawn
     {
         RH_ScopedVirtualClass(CAEVehicleAudioEntity, 0x862CEC, 1);
         RH_ScopedCategory("Audio/Entities");
@@ -47,3 +44,15 @@ void InjectHooksMain() {
         RH_ScopedCategory("Audio/Entities");
         RH_ScopedVMTInstall(UpdateParameters, 0x4DCF60);
     }
+
+    // 5. Explosion: Anti-tank RPG / Homing Launcher vulnerability for MODEL_RHINO
+    {
+        RH_ScopedClass(CExplosion);
+        RH_ScopedCategoryGlobal();
+        RH_ScopedInstall(AddExplosion, 0x736A50);
+    }
+
+    NOTSA_LOG_INFO("InjectedHooksMain(): Finished in {} ms", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - now).count());
+
+    CommandLine::PostHooksInjected();
+}
