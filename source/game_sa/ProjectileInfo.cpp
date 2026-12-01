@@ -174,7 +174,7 @@ void CProjectileInfo::Update() {
         }
 
         if (hitRhino) {
-            for (size_t idx = 0; idx < AESoundManager.m_VirtuallyPlayingSoundList.size(); ++idx) {
+            for (size_t idx = 0; idx < std::size(AESoundManager.m_VirtuallyPlayingSoundList); ++idx) {
                 const CAESound& s = AESoundManager.m_VirtuallyPlayingSoundList[idx];
                 if (s.IsActive() && s.m_BankSlot == SND_BANK_SLOT_VEHICLE_GEN) {
                     CEntity* sPhys = *reinterpret_cast<CEntity* const*>(&s.m_PhysicalEntity);
