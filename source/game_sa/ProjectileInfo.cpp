@@ -106,11 +106,11 @@ void CProjectileInfo::Update() {
                 if (!s.IsActive()) {
                     continue;
                 }
-                CEntity* sPhys = *reinterpret_cast<CEntity* const*>(&s.m_PhysicalEntity);
+                CEntity* sPhys = *reinterpret_cast<CEntity* const*>(std::addressof(s.m_PhysicalEntity));
                 if (sPhys == rockets[i].projPtr) {
                     NOTSA_LOG_INFO("[RocketAudioFix] Stopping leaked dead-rocket sound: bankSlot={}, soundID={}, event={}, physEnt=0x{:08X}",
                         (int)s.m_BankSlot, (int)s.m_SoundID, s.m_Event, reinterpret_cast<uintptr_t>(sPhys));
-                    *reinterpret_cast<CEntity**>(&s.m_PhysicalEntity) = nullptr;
+                    *reinterpret_cast<CEntity**>(std::addressof(s.m_PhysicalEntity)) = nullptr;
                     ((void(__thiscall*)(CAESound*))0x4EF850)(&s); // native StopSoundAndForget
                 }
             }
@@ -174,7 +174,7 @@ void CProjectileInfo::Update() {
             for (size_t idx = 0; idx < std::size(AESoundManager.m_VirtuallyPlayingSoundList); ++idx) {
                 const CAESound& s = AESoundManager.m_VirtuallyPlayingSoundList[idx];
                 if (s.IsActive() && s.m_BankSlot == SND_BANK_SLOT_VEHICLE_GEN) {
-                    CEntity* sPhys = *reinterpret_cast<CEntity* const*>(&s.m_PhysicalEntity);
+                    CEntity* sPhys = *reinterpret_cast<CEntity* const*>(std::addressof(s.m_PhysicalEntity));
                     NOTSA_LOG_INFO("[RhinoAudioDiag] slot={} soundID={} event={} vol={:.1f} flags=0x{:X} physEnt=0x{:08X} audioEnt=0x{:08X}",
                         idx, (int)s.m_SoundID, s.m_Event, s.m_Volume, (uint32)s.m_Flags,
                         reinterpret_cast<uintptr_t>(sPhys), reinterpret_cast<uintptr_t>(s.m_AudioEntity));
