@@ -8,6 +8,7 @@
 #include "Pools/Pools.h"
 #include "Collision/Box.h"
 #include "Explosion.h"
+#include "AESoundManager.h"
 void CProjectileInfo::InjectHooks() {
     RH_ScopedClass(CProjectileInfo);
     RH_ScopedCategoryGlobal();
