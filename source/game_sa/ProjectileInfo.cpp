@@ -67,6 +67,7 @@ void CProjectileInfo::Update() {
     struct RocketSnapshot {
         bool        wasRocket  = false;
         eWeaponType weaponType = WEAPON_UNIDENTIFIED;
+        CEntity*    projPtr    = nullptr;
         CVector     prevPos{};
     };
     std::array<RocketSnapshot, MAX_PROJECTILE_INFOS> rockets{};
@@ -77,6 +78,7 @@ void CProjectileInfo::Update() {
         if (info.m_bActive && (info.m_nWeaponType == WEAPON_ROCKET || info.m_nWeaponType == WEAPON_ROCKET_HS)) {
             rockets[i].wasRocket  = true;
             rockets[i].weaponType = static_cast<eWeaponType>(info.m_nWeaponType);
+            rockets[i].projPtr    = ms_apProjectile[i];
             rockets[i].prevPos    = ms_apProjectile[i] ? ms_apProjectile[i]->GetPosition() : info.m_vecLastPosn;
             anyRocketActive       = true;
         }
@@ -94,6 +96,27 @@ void CProjectileInfo::Update() {
 
     if (!anyRocketActive) {
         return;
+    }
+
+    // Clean up any sound still holding a dead rocket's CProjectile* pointer (prevents leaked rocket whoosh & exit crash)
+    for (size_t i = 0; i < MAX_PROJECTILE_INFOS; ++i) {
+        if (rockets[i].wasRocket && !gaProjectileInfo[i].m_bActive && rockets[i].projPtr) {
+            for (CAESound& s : AESoundManager.m_VirtuallyPlayingSoundList) {
+                if (!s.IsActive()) {
+                    continue;
+                }
+                CEntity* sPhys = *reinterpret_cast<CEntity* const*>(&s.m_PhysicalEntity);
+                if (sPhys == rockets[i].projPtr) {
+                    const bool stillInPool = GetObjectPool() && GetObjectPool()->IsObjectValid(static_cast<CObject*>(sPhys));
+                    NOTSA_LOG_INFO("[RocketAudioFix] Stopping leaked dead-rocket sound: bankSlot={}, soundID={}, event={}, physEnt=0x{:08X}, stillInPool={}",
+                        (int)s.m_BankSlot, (int)s.m_SoundID, s.m_Event, reinterpret_cast<uintptr_t>(sPhys), stillInPool);
+                    if (!stillInPool) {
+                        *reinterpret_cast<CEntity**>(&s.m_PhysicalEntity) = nullptr;
+                    }
+                    ((void(__thiscall*)(CAESound*))0x4EF850)(&s); // native StopSoundAndForget
+                }
+            }
+        }
     }
 
     // Only react to fresh EXPLOSION_ROCKET blasts created by a WEAPON_ROCKET / WEAPON_ROCKET_HS that just detonated
@@ -119,11 +142,10 @@ void CProjectileInfo::Update() {
             continue;
         }
 
-
-        // Use 2100.0 to one shot perferably in 100% completion
-        constexpr float RHINO_ROCKET_DAMAGE = 2100.0f;
+        constexpr float RHINO_ROCKET_DAMAGE = 2100.0f; // 1-shot kill on MODEL_RHINO (even on 100% completion saves)
         constexpr float RHINO_BLAST_RADIUS  = 3.5f;
 
+        bool hitRhino = false;
         if (auto* vehPool = GetVehiclePool()) {
             const int32 poolSize = vehPool->GetSize();
             for (int32 v = 0; v < poolSize; ++v) {
@@ -145,6 +167,19 @@ void CProjectileInfo::Update() {
                         exp.m_vecPosition
                     );
                     veh->physicalFlags.bExplosionProof = prevExplosionProof;
+                    hitRhino = true;
+                }
+            }
+        }
+
+        if (hitRhino) {
+            for (size_t idx = 0; idx < AESoundManager.m_VirtuallyPlayingSoundList.size(); ++idx) {
+                const CAESound& s = AESoundManager.m_VirtuallyPlayingSoundList[idx];
+                if (s.IsActive() && s.m_BankSlot == SND_BANK_SLOT_VEHICLE_GEN) {
+                    CEntity* sPhys = *reinterpret_cast<CEntity* const*>(&s.m_PhysicalEntity);
+                    NOTSA_LOG_INFO("[RhinoAudioDiag] slot={} soundID={} event={} vol={:.1f} flags=0x{:X} physEnt=0x{:08X} audioEnt=0x{:08X}",
+                        idx, (int)s.m_SoundID, s.m_Event, s.m_Volume, (uint32)s.m_Flags,
+                        reinterpret_cast<uintptr_t>(sPhys), reinterpret_cast<uintptr_t>(s.m_AudioEntity));
                 }
             }
         }
