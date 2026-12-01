@@ -9,6 +9,7 @@
 #include "Collision/Box.h"
 #include "Explosion.h"
 #include "AESoundManager.h"
+#include "References.h"
 void CProjectileInfo::InjectHooks() {
     RH_ScopedClass(CProjectileInfo);
     RH_ScopedCategoryGlobal();
@@ -171,6 +172,7 @@ void CProjectileInfo::Update() {
         }
 
         if (hitRhino) {
+            NOTSA_LOG_INFO("[RhinoAudioDiag] freeCReferences={}", CReferences::ListSize(CReferences::pEmptyList));
             for (size_t idx = 0; idx < std::size(AESoundManager.m_VirtuallyPlayingSoundList); ++idx) {
                 const CAESound& s = AESoundManager.m_VirtuallyPlayingSoundList[idx];
                 if (s.IsActive() && s.m_BankSlot == SND_BANK_SLOT_VEHICLE_GEN) {
