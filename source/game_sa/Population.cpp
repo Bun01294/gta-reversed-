@@ -712,7 +712,27 @@ void CPopulation::ManagePed(CPed* ped, const CVector& playerPosn) {
         if (ped->bHasBeenAddedToPopulation && (delta > 30'000 || distToPlayer > 55.0f)) {
             UpdatePedCount(ped, true);
         }
-
+        // Release unused AI scanner & interesting-entity references once the corpse has settled (>5s),
+        // freeing up to 35 CReference slots per dead body without deleting the corpse.
+        if (delta > 5'000 && !ped->bInVehicle) {
+            if (auto* intel = ped->GetIntelligence()) {
+                const auto ClearRef = [](CEntity*& ref) {
+                    if (ref) {
+                        ((void(__thiscall*)(CEntity*, CEntity**))0x571A00)(ref, &ref); // native CleanUpOldReference
+                        ref = nullptr;
+                    }
+                };
+                for (CEntity*& e : intel->m_pedScanner.m_apEntities) {
+                    ClearRef(e);
+                }
+                for (CEntity*& e : intel->m_vehicleScanner.m_apEntities) {
+                    ClearRef(e);
+                }
+                for (CEntity*& e : intel->m_apInterestingEntities) {
+                    ClearRef(e);
+                }
+            }
+        }
         if (ped->bInVehicle) {
             return;
         }
