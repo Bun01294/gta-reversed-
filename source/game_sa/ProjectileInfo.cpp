@@ -108,12 +108,9 @@ void CProjectileInfo::Update() {
                 }
                 CEntity* sPhys = *reinterpret_cast<CEntity* const*>(&s.m_PhysicalEntity);
                 if (sPhys == rockets[i].projPtr) {
-                    const bool stillInPool = GetObjectPool() && GetObjectPool()->IsObjectValid(static_cast<CObject*>(sPhys));
-                    NOTSA_LOG_INFO("[RocketAudioFix] Stopping leaked dead-rocket sound: bankSlot={}, soundID={}, event={}, physEnt=0x{:08X}, stillInPool={}",
-                        (int)s.m_BankSlot, (int)s.m_SoundID, s.m_Event, reinterpret_cast<uintptr_t>(sPhys), stillInPool);
-                    if (!stillInPool) {
-                        *reinterpret_cast<CEntity**>(&s.m_PhysicalEntity) = nullptr;
-                    }
+                    NOTSA_LOG_INFO("[RocketAudioFix] Stopping leaked dead-rocket sound: bankSlot={}, soundID={}, event={}, physEnt=0x{:08X}",
+                        (int)s.m_BankSlot, (int)s.m_SoundID, s.m_Event, reinterpret_cast<uintptr_t>(sPhys));
+                    *reinterpret_cast<CEntity**>(&s.m_PhysicalEntity) = nullptr;
                     ((void(__thiscall*)(CAESound*))0x4EF850)(&s); // native StopSoundAndForget
                 }
             }
