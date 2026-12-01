@@ -40,3 +40,33 @@ void CReferences::Init() {
     NOTSA_LOG_INFO("[References] Initialised {} total CReference slots ({} vanilla + {} extra)",
         MAX_NUM_REFERENCES + EXTRA_NUM_REFERENCES, MAX_NUM_REFERENCES, EXTRA_NUM_REFERENCES);
 }
+
+uint32 CReferences::ListSize(CReference* ref) {
+    uint32 count = 0;
+    while (ref) {
+        ref = ref->m_pNext;
+        ++count;
+    }
+
+    return count;
+}
+
+void CReferences::RemoveReferencesToPlayer() {
+    auto vehicle = FindPlayerVehicle();
+    if (vehicle)
+        vehicle->ResolveReferences();
+
+    auto player = FindPlayerPed();
+    if (player) {
+        player->ResolveReferences();
+        auto& group = CPedGroups::GetGroup(player->GetPlayerData()->m_nPlayerGroup);
+        group.GetMembership().SetLeader(player);
+        group.Process();
+    }
+}
+
+void CReferences::PruneAllReferencesInWorld() {
+    rng::for_each(GetPedPool()->GetAllValid(), &CEntity::PruneReferences);
+    rng::for_each(GetVehiclePool()->GetAllValid(), &CEntity::PruneReferences);
+    rng::for_each(GetObjectPool()->GetAllValid(), &CEntity::PruneReferences);
+}
