@@ -7,6 +7,7 @@
 #include "AEVehicleAudioEntity.h"
 #include "AEFireAudioEntity.h"
 #include "ProjectileInfo.h"
+#include "References.h"
 
 static void PatchCallSites(uintptr_t startAddr, uintptr_t endAddr, uintptr_t targetFunc, uintptr_t replacementFunc) {
     for (uintptr_t addr = startAddr; addr + 5 <= endAddr; ++addr) {
@@ -82,6 +83,13 @@ void InjectHooksMain() {
     const auto projUpdateAddr = reinterpret_cast<uintptr_t>(&CProjectileInfo::Update);
     PatchCallSites(0x53B000, 0x53D000, 0x738B20, projUpdateAddr);
     PatchCallSites(0x735000, 0x745000, 0x738B20, projUpdateAddr);
+
+    // 6. References: Expand global CReferences free list from 3,000 -> 35,768 slots
+    {
+        RH_ScopedClass(CReferences);
+        RH_ScopedCategoryGlobal();
+        RH_ScopedInstall(Init, 0x5719B0);
+    }
 
     NOTSA_LOG_INFO("InjectedHooksMain(): Finished in {} ms", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - now).count());
 
