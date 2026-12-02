@@ -51,7 +51,7 @@ static size_t PatchImmediatePtrInCodeRange(uintptr_t startAddr, uintptr_t endAdd
             page += 0x1000;
             continue;
         }
-        const uintptr_t regionEnd = std::min(endAddr, reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize);
+        const uintptr_t regionEnd = std::min<uintptr_t>(endAddr, reinterpret_cast<uintptr_t>(mbi.BaseAddress) + static_cast<uintptr_t>(mbi.RegionSize));
         const bool isExec = (mbi.State == MEM_COMMIT)
             && (mbi.Protect == PAGE_EXECUTE || mbi.Protect == PAGE_EXECUTE_READ || mbi.Protect == PAGE_EXECUTE_READWRITE || mbi.Protect == PAGE_EXECUTE_WRITECOPY);
 
