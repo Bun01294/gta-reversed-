@@ -39,21 +39,43 @@ std::pair<CVector, bool> CPedPlacement::FindZCoorForPed(CVector pos) {
 
 // 0x616860
 bool CPedPlacement::IsPositionClearForPed(const CVector& pos, float radius, int32 maxHitEntities, CEntity** outHitEntities, bool bCheckVehicles, bool bCheckPeds, bool bCheckObjects) {
-    int16 hitCount{};
-    CWorld::FindObjectsKindaColliding(
+    constexpr int16 LOCAL_MAX_HITS = 2048;
+    static CEntity* localHits[LOCAL_MAX_HITS];
+    int16 rawHitCount = 0;
+
+    // Call gta_sa.exe's 100% native CWorld::FindObjectsKindaColliding (0x568B80) — OpenLimitAdjuster PtrList-safe!
+    ((void(__cdecl*)(const CVector&, float, bool, int16*, int16, CEntity**, bool, bool, bool, bool, bool))0x568B80)(
         pos,
         radius == -1.0f ? 0.75f : radius,
         true,
-        &hitCount,
-        maxHitEntities == -1 ? 2 : maxHitEntities,
-        outHitEntities,
+        &rawHitCount,
+        LOCAL_MAX_HITS,
+        localHits,
         false,
         bCheckVehicles,
         bCheckPeds,
         bCheckObjects,
         false
     );
-    return hitCount == 0;
+
+    const int32 outLimit = (maxHitEntities == -1) ? 2 : maxHitEntities;
+    int32 liveHitCount = 0;
+    for (int16 i = 0; i < rawHitCount && i < LOCAL_MAX_HITS; ++i) {
+        CEntity* ent = localHits[i];
+        if (!ent) {
+            continue;
+        }
+        // Ignore dead corpses so living NPCs can spawn cleanly even on huge stacks of dead bodies
+        if (ent->GetIsTypePed() && !ent->AsPed()->IsAlive()) {
+            continue;
+        }
+        if (outHitEntities && liveHitCount < outLimit) {
+            outHitEntities[liveHitCount] = ent;
+        }
+        ++liveHitCount;
+    }
+
+    return liveHitCount == 0;
 }
 
 //! NOTSA
