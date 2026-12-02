@@ -40,6 +40,41 @@ static void PatchVmtSlot(uintptr_t vmtAddr, uintptr_t expectedOrig, uintptr_t re
     }
 }
 
+static CEntity* s_MadeInvisibleEntities[4096]{};
+
+static size_t PatchImmediatePtrInCodeRange(uintptr_t startAddr, uintptr_t endAddr, uint32 oldPtr, uint32 newPtr) {
+    size_t patched = 0;
+    uintptr_t page = startAddr & ~uintptr_t(0xFFF);
+    while (page < endAddr) {
+        MEMORY_BASIC_INFORMATION mbi{};
+        if (!VirtualQuery(reinterpret_cast<const void*>(page), &mbi, sizeof(mbi))) {
+            page += 0x1000;
+            continue;
+        }
+        const uintptr_t regionEnd = std::min(endAddr, reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize);
+        const bool isExec = (mbi.State == MEM_COMMIT)
+            && (mbi.Protect == PAGE_EXECUTE || mbi.Protect == PAGE_EXECUTE_READ || mbi.Protect == PAGE_EXECUTE_READWRITE || mbi.Protect == PAGE_EXECUTE_WRITECOPY);
+
+        if (isExec) {
+            const uintptr_t scanStart = std::max(startAddr, reinterpret_cast<uintptr_t>(mbi.BaseAddress));
+            for (uintptr_t addr = scanStart; addr + 4 <= regionEnd; ++addr) {
+                if (*reinterpret_cast<const uint32*>(addr) == oldPtr) {
+                    DWORD oldProtect = 0;
+                    if (VirtualProtect(reinterpret_cast<void*>(addr), 4, PAGE_EXECUTE_READWRITE, &oldProtect)) {
+                        *reinterpret_cast<uint32*>(addr) = newPtr;
+                        VirtualProtect(reinterpret_cast<void*>(addr), 4, oldProtect, &oldProtect);
+                        NOTSA_LOG_INFO("[CameraOverflowFix] Patched 0x{:08X} -> 0x{:08X} at 0x{:08X}", oldPtr, newPtr, addr);
+                        ++patched;
+                        addr += 3;
+                    }
+                }
+            }
+        }
+        page = regionEnd;
+    }
+    return patched;
+}
+
 static void __fastcall VehicleAudio_UpdateParameters_Thunk(CAEVehicleAudioEntity* self, void*, CAESound* sound, int16 curPlayPos) {
     self->CAEVehicleAudioEntity::UpdateParameters(sound, curPlayPos);
 }
@@ -96,6 +131,16 @@ void InjectHooksMain() {
         RH_ScopedClass(CPedPlacement);
         RH_ScopedCategoryGlobal();
         RH_ScopedOverloadedInstall(IsPositionClearForPed, "OG", 0x616860, bool(*)(const CVector&, float, int32, CEntity**, bool, bool, bool));
+    }
+
+    // 8. Camera/Collision: Expand gpMadeInvisibleEntities (0x9655A0) from 10 -> 4096 slots (fixes 0x00571A10 crash, PtrList-safe)
+    {
+        const uint32 newArrAddr = static_cast<uint32>(reinterpret_cast<uintptr_t>(s_MadeInvisibleEntities));
+        size_t totalPatched = 0;
+        totalPatched += PatchImmediatePtrInCodeRange(0x415320, 0x415590, 0x009655A0u, newArrAddr);
+        totalPatched += PatchImmediatePtrInCodeRange(0x50A000, 0x52D000, 0x009655A0u, newArrAddr);
+        totalPatched += PatchImmediatePtrInCodeRange(0x01560000, 0x0157F000, 0x009655A0u, newArrAddr);
+        NOTSA_LOG_INFO("[CameraOverflowFix] Redirected {} references to 4096-slot gpMadeInvisibleEntities at 0x{:08X}", totalPatched, newArrAddr);
     }
 
     NOTSA_LOG_INFO("InjectedHooksMain(): Finished in {} ms", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - now).count());
