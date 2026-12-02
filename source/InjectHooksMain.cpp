@@ -90,6 +90,12 @@ void InjectHooksMain() {
         RH_ScopedCategoryGlobal();
         RH_ScopedInstall(Init, 0x5719B0);
     }
+    // 7. PedPlacement: Ignore dead bodies when checking sidewalk spawn clearance (native 0x568B80, PtrList-safe)
+    {
+        RH_ScopedClass(CPedPlacement);
+        RH_ScopedCategoryGlobal();
+        RH_ScopedOverloadedInstall(IsPositionClearForPed, "OG", 0x616860, bool(*)(const CVector&, float, int32, CEntity**, bool, bool, bool));
+    }
 
     NOTSA_LOG_INFO("InjectedHooksMain(): Finished in {} ms", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - now).count());
 
