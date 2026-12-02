@@ -8,6 +8,7 @@
 #include "AEFireAudioEntity.h"
 #include "ProjectileInfo.h"
 #include "References.h"
+#include "PedPlacement.h"
 
 static void PatchCallSites(uintptr_t startAddr, uintptr_t endAddr, uintptr_t targetFunc, uintptr_t replacementFunc) {
     for (uintptr_t addr = startAddr; addr + 5 <= endAddr; ++addr) {
